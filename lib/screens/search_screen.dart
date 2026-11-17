@@ -23,86 +23,113 @@ class _SearchScreenState extends State<SearchScreen> {
       // TODO 3: Buat body dengan column
       body: Column(
         children: [
-          Padding(
-            padding: const EdgeInsets.all(8.0),
-            child: Container(
-              decoration: BoxDecoration(
-                color: Colors.deepPurple[50],
-                borderRadius: BorderRadius.circular(5.0),
-              ),
-              child: Column(
-                children: <Widget>[
-                  // TODO 4: Buat textfield untuk input pencarian candi
-                  TextField(
-                    autofocus: false,
-                    //TODO 6: Iplementasi fitur pencarian candi
-                    controller: _searchController,
-                    decoration: InputDecoration(
-                      hintText: 'Cari candi...',
-                      prefixIcon: Icon(Icons.search),
-                      //TODO 7: Impelmentasi pengosongan input pencarian candi
-                      border: InputBorder.none,
-                      focusedBorder: OutlineInputBorder(
-                        borderSide: BorderSide(color: Colors.deepPurple),
-                        borderRadius: BorderRadius.circular(8.0),
-                      ),
-                      contentPadding: EdgeInsets.symmetric(
-                        horizontal: 16.0,
-                        vertical: 12.0,
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.all(8.0),
+              child: Container(
+                decoration: BoxDecoration(
+                  color: Colors.deepPurple[50],
+                  borderRadius: BorderRadius.circular(5.0),
+                ),
+                child: Column(
+                  children: <Widget>[
+                    // TODO 4: Buat textfield untuk input pencarian candi
+                    TextField(
+                      autofocus: false,
+                      //TODO 6: Iplementasi fitur pencarian candi
+                      controller: _searchController,
+                      onChanged: (String value) {
+                        setState(() {
+                          _searchQuery = value;
+                          _filteredCandis = candiList
+                              .where(
+                                (Candi candi) => candi.name
+                                    .toLowerCase()
+                                    .contains(_searchQuery.toLowerCase()),
+                              )
+                              .toList();
+                        });
+                      },
+                      decoration: InputDecoration(
+                        hintText: 'Cari candi...',
+                        prefixIcon: Icon(Icons.search),
+                        //TODO 7: Impelmentasi pengosongan input pencarian candi
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                                onPressed: () {
+                                  setState(() {
+                                    _searchQuery = '';
+                                    _filteredCandis = candiList;
+                                    _searchController.clear();
+                                  });
+                                },
+                                icon: Icon(Icons.clear),
+                              )
+                            : const SizedBox(),
+                        border: InputBorder.none,
+                        focusedBorder: OutlineInputBorder(
+                          borderSide: BorderSide(color: Colors.deepPurple),
+                          borderRadius: BorderRadius.circular(8.0),
+                        ),
+                        contentPadding: EdgeInsets.symmetric(
+                          horizontal: 16.0,
+                          vertical: 12.0,
+                        ),
                       ),
                     ),
-                  ),
-                  // TODO 5: Buat listview untuk menampilkan hasil pencarian candi
-                  Expanded(
-                    child: ListView.builder(
-                      itemCount: _filteredCandis.length,
-                      itemBuilder: (context, index) {
-                        final candi = _filteredCandis[index];
-                        //TODO 8: Buat card untuk menampilkan hasil pencarian candi
-                        return Card(
-                          margin: EdgeInsets.symmetric(
-                            horizontal: 16.0,
-                            vertical: 4.0,
-                          ),
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Container(
-                                width: 100,
-                                height: 100,
-                                padding: EdgeInsets.all(8.0),
-                                child: ClipRRect(
-                                  borderRadius: BorderRadius.circular(10.0),
-                                  child: Image.asset(
-                                    candi.imageAsset,
-                                    fit: BoxFit.cover,
+                    // TODO 5: Buat listview untuk menampilkan hasil pencarian candi
+                    Expanded(
+                      child: ListView.builder(
+                        itemCount: _filteredCandis.length,
+                        itemBuilder: (context, index) {
+                          final candi = _filteredCandis[index];
+                          //TODO 8: Buat card untuk menampilkan hasil pencarian candi
+                          return Card(
+                            margin: EdgeInsets.symmetric(
+                              horizontal: 16.0,
+                              vertical: 4.0,
+                            ),
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 100,
+                                  height: 100,
+                                  padding: EdgeInsets.all(8.0),
+                                  child: ClipRRect(
+                                    borderRadius: BorderRadius.circular(10.0),
+                                    child: Image.asset(
+                                      candi.imageAsset,
+                                      fit: BoxFit.cover,
+                                    ),
                                   ),
                                 ),
-                              ),
-                              Padding(
-                                padding: const EdgeInsets.all(8.0),
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Text(
-                                      candi.name,
-                                      style: TextStyle(
-                                        fontSize: 16,
-                                        fontWeight: FontWeight.bold,
+                                Padding(
+                                  padding: const EdgeInsets.all(8.0),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        candi.name,
+                                        style: TextStyle(
+                                          fontSize: 16,
+                                          fontWeight: FontWeight.bold,
+                                        ),
                                       ),
-                                    ),
-                                    SizedBox(height: 4.0),
-                                    Text(candi.location),
-                                  ],
+                                      SizedBox(height: 4.0),
+                                      Text(candi.location),
+                                    ],
+                                  ),
                                 ),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
+                              ],
+                            ),
+                          );
+                        },
+                      ),
                     ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
