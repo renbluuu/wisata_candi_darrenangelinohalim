@@ -6,6 +6,7 @@ import 'package:widget_wisata_candi/screens/profile_screen.dart';
 import 'package:widget_wisata_candi/screens/search_screen.dart';
 import 'package:widget_wisata_candi/screens/favorite_screen.dart';
 import 'package:widget_wisata_candi/screens/sign_up_screen.dart';
+import 'package:widget_wisata_candi/screens/sign_in_screen.dart';
 
 void main() {
   runApp(const MyApp());
@@ -28,8 +29,14 @@ class MyApp extends StatelessWidget {
       // home: SearchScreen(),
       debugShowCheckedModeBanner: false,
       // home: HomeScreen(),
-      // home: const MainScreen(),
-      home: const SignUpScreen(),
+      home: const MainScreen(),
+      // home: const SignUpScreen(),
+      initialRoute: '/',
+      routes: {
+        '/homescreen': (context) => const HomeScreen(),
+        '/signin': (context) => const SignInScreen(),
+        '/signup': (context) => const SignUpScreen(),
+      },
     );
   }
 }
