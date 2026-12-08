@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+// Mengimpor paket encrypt untuk enkripsi AES
+import 'package:encrypt/encrypt.dart' as encrypt;
 import 'package:shared_preferences/shared_preferences.dart';
 
 class SignUpScreen extends StatefulWidget {
@@ -16,46 +18,68 @@ class _SignUpScreenState extends State<SignUpScreen> {
   String _errorText = '';
   bool _obscurePassword = true;
 
-  // TODO: 1. Membuat fungsi _signUp
+  // Memeriksa kekuatan password sebelum proses sign up
+  bool _isPasswordValid(String password) {
+    if (password.length < 8) return false;
+    if (!password.contains(RegExp(r'[A-Z]'))) return false;
+    if (!password.contains(RegExp(r'[a-z]'))) return false;
+    if (!password.contains(RegExp(r'[0-9]'))) return false;
+    if (!password.contains(RegExp(r'[!@#\$%^&*(),.?":{}|<>]'))) return false;
+    return true;
+  }
+
+  // Memproses pendaftaran pengguna dan mengenkripsi data ke SharedPreferences
   void _signUp() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
-    final String name = _nameController.text.trim();
+    final String fullName = _nameController.text.trim();
     final String username = _usernameController.text.trim();
     final String password = _passwordController.text.trim();
 
-    if (password.length < 8 ||
-        !password.contains(RegExp(r'[A-Z]')) ||
-        !password.contains(RegExp(r'[a-z]')) ||
-        !password.contains(RegExp(r'[0-9]')) ||
-        !password.contains(RegExp(r'[!@#$%^&*(),.?":{}|<>]'))) {
+    // Validasi kombinasi karakter pada password
+    if (!_isPasswordValid(password)) {
       setState(() {
         _errorText = 'Minimal 8 karakter, kombinasi [A-Z], [a-z], [0-9], [!@#\\\$%^&*(),.?":{}|<>]';
       });
       return;
     }
 
-    // simpan data pengguna di SharedPreferences
-    prefs.setString('fullName', name);
-    prefs.setString('username', username);
-    prefs.setString('password', password);
+    // Pastikan fullName, username, dan password tidak kosong sebelum enkripsi
+    if (fullName.isNotEmpty && username.isNotEmpty && password.isNotEmpty) {
+      // Membuat key (32 byte) dan IV (16 byte) untuk AES
+      final encrypt.Key key = encrypt.Key.fromLength(32);
+      final encrypt.IV iv = encrypt.IV.fromLength(16);
+      final encrypter = encrypt.Encrypter(encrypt.AES(key));
 
-    //buat navigasi ke SignInScreen setelah berhasil sign up
-    if (!mounted) return;
-    Navigator.pushReplacementNamed(context, '/signin');
+      // Mengenkripsi data pengguna
+      final encryptedFullName = encrypter.encrypt(fullName, iv: iv);
+      final encryptedUsername = encrypter.encrypt(username, iv: iv);
+      final encryptedPassword = encrypter.encrypt(password, iv: iv);
 
-    setState(() {
-      _errorText = '';
-    });
+      // Menyimpan ciphertext (.base64) beserta key dan iv ke SharedPreferences
+      await prefs.setString('fullName', encryptedFullName.base64);
+      await prefs.setString('username', encryptedUsername.base64);
+      await prefs.setString('password', encryptedPassword.base64);
+      await prefs.setString('key', key.base64);
+      await prefs.setString('iv', iv.base64);
 
-    print('*** Sign up berhasil!');
-    print('Nama: $name');
-    print('Nama Pengguna: $username');
-    print('Password: $password');
+      if (!mounted) return;
+      setState(() {
+        _errorText = '';
+      });
+
+      // Arahkan ke halaman Sign In setelah berhasil mendaftar
+      Navigator.pushReplacementNamed(context, '/signin');
+    } else {
+      setState(() {
+        _errorText =
+            'Nama lengkap, nama pengguna, dan kata sandi tidak boleh kosong';
+      });
+    }
   }
 
-  // TODO: 2. Membuat fungsi dispose
   @override
   void dispose() {
+    // Membersihkan controller dari memori
     _nameController.dispose();
     _usernameController.dispose();
     _passwordController.dispose();
@@ -72,13 +96,13 @@ class _SignUpScreenState extends State<SignUpScreen> {
             padding: const EdgeInsets.all(16),
             child: Form(
               child: Column(
-                crossAxisAlignment: CrossAxisAlignment.center,
                 mainAxisAlignment: MainAxisAlignment.center,
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
                   TextFormField(
                     controller: _nameController,
                     decoration: const InputDecoration(
-                      labelText: 'Nama',
+                      labelText: 'Nama Lengkap',
                       border: OutlineInputBorder(),
                     ),
                   ),
