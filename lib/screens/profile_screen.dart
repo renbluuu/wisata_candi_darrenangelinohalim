@@ -1,6 +1,10 @@
-import 'package:flutter/material.dart';
-// Mengimpor paket encrypt untuk enkripsi & dekripsi AES
+import 'dart:io' show File;
+import 'dart:typed_data';
+
 import 'package:encrypt/encrypt.dart' as encrypt;
+import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 class ProfileScreen extends StatefulWidget {
@@ -11,27 +15,27 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  // Variabel state profil pengguna
   bool isSignedIn = false;
   String fullName = '';
   String userName = '';
   int favoriteCandiCount = 0;
 
+  String _imageFile = '';
+  Uint8List? _imageBytes;
+  final ImagePicker _picker = ImagePicker();
+
   @override
   void initState() {
     super.initState();
-    // Memuat data profil saat layar pertama kali dibuat
     _loadProfileData();
   }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    // Memuat ulang data profil ketika layar/tab diaktifkan kembali
     _loadProfileData();
   }
 
-  // Mengambil dan mendekripsi fullName serta username dari SharedPreferences
   Future<void> _loadProfileData() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     final bool signedIn = prefs.getBool('isSignedIn') ?? false;
@@ -39,6 +43,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
     final String encryptedUserName = prefs.getString('username') ?? '';
     final String keyString = prefs.getString('key') ?? '';
     final String ivString = prefs.getString('iv') ?? '';
+    final String savedImagePath = prefs.getString('profile_image_path') ?? '';
 
     String decryptedName = '';
     String decryptedUsername = '';
@@ -60,7 +65,18 @@ class _ProfileScreenState extends State<ProfileScreen> {
       }
     }
 
-    // Menghitung jumlah candi favorit yang tersimpan di SharedPreferences
+    Uint8List? loadedBytes;
+    if (!kIsWeb && savedImagePath.isNotEmpty) {
+      try {
+        final file = File(savedImagePath);
+        if (file.existsSync()) {
+          loadedBytes = await file.readAsBytes();
+        }
+      } catch (e) {
+        debugPrint('Gagal membaca file gambar profil: $e');
+      }
+    }
+
     final int favCount = prefs
         .getKeys()
         .where(
@@ -74,16 +90,96 @@ class _ProfileScreenState extends State<ProfileScreen> {
       fullName = decryptedName;
       userName = decryptedUsername;
       favoriteCandiCount = favCount;
+      _imageFile = savedImagePath;
+      _imageBytes = loadedBytes;
     });
   }
 
-  // Mengarahkan ke halaman Sign In lalu memuat ulang data setelah kembali
+  Future<void> _getImage(ImageSource source) async {
+    try {
+      final XFile? pickedFile = await _picker.pickImage(source: source);
+      if (pickedFile == null) return;
+
+      final Uint8List bytes = await pickedFile.readAsBytes();
+      final SharedPreferences prefs = await SharedPreferences.getInstance();
+
+      if (!kIsWeb) {
+        await prefs.setString('profile_image_path', pickedFile.path);
+      }
+
+      if (!mounted) return;
+      setState(() {
+        _imageBytes = bytes;
+        _imageFile = pickedFile.path;
+      });
+    } catch (e) {
+      debugPrint('Gagal mengambil gambar: $e');
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Gagal memuat foto dari sumber yang dipilih'),
+        ),
+      );
+    }
+  }
+
+  void _showPicker() {
+    showModalBottomSheet(
+      context: context,
+      builder: (BuildContext sheetContext) {
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const ListTile(
+              title: Text(
+                'Image Source',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library),
+              title: const Text('Gallery'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _getImage(ImageSource.gallery);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_camera),
+              title: const Text('Camera'),
+              onTap: () {
+                Navigator.of(sheetContext).pop();
+                _getImage(ImageSource.camera);
+              },
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  ImageProvider _buildAvatarImage() {
+    if (_imageBytes != null && _imageBytes!.isNotEmpty) {
+      return MemoryImage(_imageBytes!);
+    }
+    if (!kIsWeb && _imageFile.isNotEmpty) {
+      try {
+        final file = File(_imageFile);
+        if (file.existsSync()) {
+          return FileImage(file);
+        }
+      } catch (_) {
+        // Fallback ke placeholder jika path tidak dapat diakses
+      }
+    }
+    return const AssetImage('images/placeholder_image.png');
+  }
+
   Future<void> signIn() async {
     await Navigator.pushNamed(context, '/signin');
     await _loadProfileData();
   }
 
-  // Mengubah isSignedIn menjadi false dan mengosongkan fullName, username, serta password
   Future<void> signOut() async {
     final SharedPreferences prefs = await SharedPreferences.getInstance();
     await prefs.setBool('isSignedIn', false);
@@ -99,7 +195,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     });
   }
 
-  // Mengenkripsi nama lengkap baru sebelum menyimpannya ke key 'fullName'
   Future<void> editFullName() async {
     final TextEditingController nameController = TextEditingController(
       text: fullName,
@@ -107,7 +202,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
 
     final String? newFullName = await showDialog<String>(
       context: context,
-      builder: (context) {
+      builder: (dialogContext) {
         return AlertDialog(
           title: const Text('Edit Nama Lengkap'),
           content: TextField(
@@ -119,12 +214,12 @@ class _ProfileScreenState extends State<ProfileScreen> {
           ),
           actions: [
             TextButton(
-              onPressed: () => Navigator.pop(context),
+              onPressed: () => Navigator.pop(dialogContext),
               child: const Text('Batal'),
             ),
             ElevatedButton(
               onPressed: () =>
-                  Navigator.pop(context, nameController.text.trim()),
+                  Navigator.pop(dialogContext, nameController.text.trim()),
               child: const Text('Simpan'),
             ),
           ],
@@ -143,7 +238,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
     encrypt.Key key;
     encrypt.IV iv;
 
-    // Gunakan key & iv yang tersimpan, atau buat baru jika belum ada
     if (keyString.isNotEmpty && ivString.isNotEmpty) {
       key = encrypt.Key.fromBase64(keyString);
       iv = encrypt.IV.fromBase64(ivString);
@@ -178,7 +272,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: Column(
               children: [
-                // Bagian header foto profil
                 Align(
                   alignment: Alignment.topCenter,
                   child: Padding(
@@ -194,16 +287,14 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             ),
                             shape: BoxShape.circle,
                           ),
-                          child: const CircleAvatar(
+                          child: CircleAvatar(
                             radius: 50,
-                            backgroundImage: AssetImage(
-                              'images/placeholder_image.png',
-                            ),
+                            backgroundImage: _buildAvatarImage(),
                           ),
                         ),
                         if (isSignedIn)
                           IconButton(
-                            onPressed: () {},
+                            onPressed: _showPicker,
                             icon: Icon(
                               Icons.camera_alt,
                               color: Colors.deepPurple[50],
@@ -213,8 +304,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ),
                 ),
-
-                // Bagian informasi username
                 const SizedBox(height: 20),
                 Divider(color: Colors.deepPurple[100]),
                 const SizedBox(height: 4),
@@ -244,8 +333,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ],
                 ),
-
-                // Bagian informasi nama lengkap & tombol edit
                 const SizedBox(height: 4),
                 Divider(color: Colors.deepPurple[100]),
                 const SizedBox(height: 4),
@@ -280,8 +367,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                       ),
                   ],
                 ),
-
-                // Bagian jumlah favorit
                 const SizedBox(height: 4),
                 Divider(color: Colors.deepPurple[100]),
                 const SizedBox(height: 4),
@@ -311,8 +396,6 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     ),
                   ],
                 ),
-
-                // Bagian tombol Sign In / Sign Out
                 const SizedBox(height: 4),
                 Divider(color: Colors.deepPurple[100]),
                 const SizedBox(height: 20),
